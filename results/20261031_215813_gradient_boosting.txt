@@ -1,0 +1,155 @@
+================================================================================
+run: '20261031_215813'
+data: data/compas_two_year_recidivism.csv
+test_set:
+  size: 0.2
+  random_state: 42
+cv:
+  n_splits: 5
+  shuffle: true
+  random_state: 42
+  metrics:
+  - accuracy
+  - balanced_accuracy
+  - precision
+  - recall
+  - f1
+  - fbeta_2
+  - roc_auc
+  - average_precision
+  selection_metric: roc_auc
+  n_jobs: -1
+preprocessing:
+  encoder: target
+  scaler: robust
+feature_selection:
+  enabled: false
+  min_votes: 2
+  random_state: 42
+  search_space:
+    select__min_votes:
+      type: int
+      low: 1
+      high: 3
+model:
+  type: gradient_boosting
+  params:
+    random_state: 42
+tuning:
+  enabled: true
+  n_trials: 30
+  n_splits: 5
+  random_state: 42
+================================================================================
+
+Hyperparameters from config.yaml: {'random_state': 42}
+
+Cross-validation (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision
+    1  0.747       0.731 0.016     0.672              0.658      0.679   0.516 0.587    0.542    0.731              0.686
+    2  0.755       0.701 0.054     0.664              0.655      0.645   0.563 0.602    0.578    0.701              0.652
+    3  0.748       0.735 0.013     0.696              0.687      0.687   0.596 0.639    0.612    0.735              0.700
+    4  0.745       0.737 0.008     0.689              0.675      0.702   0.538 0.609    0.565    0.737              0.726
+    5  0.748       0.730 0.019     0.678              0.665      0.681   0.535 0.599    0.559    0.730              0.679
+
+                   mean   std
+accuracy          0.680 0.013
+balanced_accuracy 0.668 0.013
+precision         0.679 0.021
+recall            0.550 0.031
+f1                0.607 0.019
+fbeta_2           0.571 0.026
+roc_auc           0.727 0.015
+average_precision 0.689 0.027
+
+roc_auc: train-validation gap mean = +0.022
+
+No-model floor (dummy, same folds): roc_auc = 0.500
+
+Nested cross-validation (the tuning procedure, estimated honestly) (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation    gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision  inner_best  model__n_estimators  model__learning_rate  model__max_depth  model__min_samples_leaf  model__subsample
+    1  0.742       0.728  0.014     0.668              0.653      0.683   0.495 0.574    0.524    0.728              0.679       0.728                   26                 0.061                 4                       18             0.768
+    2  0.749       0.703  0.045     0.663              0.654      0.645   0.560 0.599    0.575    0.703              0.663       0.736                  148                 0.026                 4                       71             0.600
+    3  0.739       0.737  0.002     0.698              0.690      0.689   0.602 0.643    0.618    0.737              0.705       0.725                  300                 0.030                 2                        5             0.840
+    4  0.734       0.739 -0.006     0.689              0.676      0.697   0.548 0.614    0.573    0.739              0.729       0.722                  456                 0.011                 2                       13             0.622
+    5  0.733       0.734 -0.002     0.690              0.680      0.682   0.585 0.629    0.602    0.734              0.688       0.725                  137                 0.116                 1                       12             0.678
+
+                   mean   std
+accuracy          0.682 0.015
+balanced_accuracy 0.671 0.017
+precision         0.679 0.020
+recall            0.558 0.041
+f1                0.612 0.027
+fbeta_2           0.578 0.036
+roc_auc           0.728 0.015
+average_precision 0.693 0.025
+
+roc_auc: train-validation gap mean = +0.011
+
+Tuning on the whole development set (30 Optuna trials, metric: roc_auc)
+Best hyperparameters: {'model__n_estimators': 275, 'model__learning_rate': 0.01068028289175717, 'model__max_depth': 4, 'model__min_samples_leaf': 1, 'model__subsample': 0.5258410926608938}
+Best mean CV score:   0.729  (the maximum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean roc_auc  model__learning_rate  model__max_depth  model__min_samples_leaf  model__n_estimators  model__subsample   std
+    24         0.729                 0.011                 4                        1                  275             0.526 0.015
+    23         0.729                 0.014                 4                        2                  160             0.548 0.014
+    20         0.729                 0.011                 4                        1                  346             0.547 0.016
+    27         0.729                 0.015                 4                        3                  182             0.620 0.015
+    28         0.729                 0.015                 2                        1                  477             0.546 0.014
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = 0.727
+  honest score on the outer folds (validation)     mean = 0.728
+  optimism = -0.001   -> report the honest one
+
+Out-of-fold predictions, development set (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         2483          687
+true 1         1150         1451
+
+              precision    recall  f1-score   support
+
+           0       0.68      0.78      0.73      3170
+           1       0.68      0.56      0.61      2601
+
+    accuracy                           0.68      5771
+   macro avg       0.68      0.67      0.67      5771
+weighted avg       0.68      0.68      0.68      5771
+
+False positive rate by race (development set, out-of-fold)
+(share of people who did NOT reoffend, but were predicted to)
+
+  Our model:
+    African-American     FPR = 0.29  (n=1420)
+    Asian                FPR = 0.10  (n=21)
+    Caucasian            FPR = 0.15  (n=1161)
+    Hispanic             FPR = 0.15  (n=311)
+    Native American      FPR = 0.17  (n=6)
+    Other                FPR = 0.18  (n=185)
+    unknown              FPR = 0.21  (n=66)
+
+  COMPAS's own score:
+    African-American     FPR = 0.45  (n=1420)
+    Asian                FPR = 0.10  (n=21)
+    Caucasian            FPR = 0.23  (n=1161)
+    Hispanic             FPR = 0.23  (n=311)
+    Native American      FPR = 0.17  (n=6)
+    Other                FPR = 0.14  (n=185)
+    unknown              FPR = 0.33  (n=66)
+
+Final model: gradient_boosting refit on all 5771 development rows.
+
+Scoreboard:
+            run                 model  tuned encoder scaler  roc_auc   std  untuned  floor
+20261031_215813     gradient_boosting   True  target robust    0.728 0.015    0.727  0.500
+20261031_215530 oblique_random_forest   True  target robust    0.727 0.015    0.686  0.500
+20261031_215702              adaboost   True  target robust    0.726 0.014    0.723  0.500
+20261031_215436         random_forest   True  target robust    0.726 0.013    0.684  0.500
+20261031_215404   logistic_regression   True  target robust    0.718 0.014    0.719  0.500
+20261031_215426         decision_tree   True  target robust    0.718 0.015    0.606  0.500
+20261031_215415           naive_bayes   True  target robust    0.715 0.011    0.685  0.500
+20261031_215401                 dummy  False  target robust    0.500 0.000    0.500  0.500
