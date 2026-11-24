@@ -24,10 +24,14 @@ def save_run(results_dir: str, run: str, config: dict, report: str) -> str:
     tuning = config.get("tuning", {})
     header = {
         "run": run,
+        "config": config.get("_config_path", "config.yaml"),
         "data": config["data"]["path"],
         "test_set": config["test_set"],
         "cv": config["cv"],
-        "preprocessing": {k: config["preprocessing"][k] for k in ("encoder", "scaler")},
+        "preprocessing": {**{k: config["preprocessing"][k] for k in ("encoder", "scaler")},
+                          "imputation": config["preprocessing"].get("imputation", {}),
+                          "clipping": config["preprocessing"].get("clipping", {"enabled": False})},
+        "anomaly": config.get("anomaly", {"method": "none"}),
         "feature_selection": config.get("feature_selection", {"enabled": False}),
         "model": {"type": model_type, "params": config["model"].get("params")},
         "tuning": {k: tuning.get(k) for k in ("enabled", "n_trials", "n_splits", "random_state")},

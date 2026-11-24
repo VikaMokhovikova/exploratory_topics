@@ -1,0 +1,110 @@
+================================================================================
+run: '20261124_204440'
+config: config_adult.yaml
+data: data/adult_train.csv
+test_set:
+  size: 0.2
+  random_state: 42
+cv:
+  n_splits: 5
+  shuffle: true
+  random_state: 42
+  metrics:
+  - accuracy
+  - balanced_accuracy
+  - precision
+  - recall
+  - f1
+  - fbeta_2
+  - roc_auc
+  - average_precision
+  selection_metric: roc_auc
+  n_jobs: -1
+preprocessing:
+  encoder: target
+  scaler: robust
+  imputation:
+    numeric_strategy: median
+    categorical_strategy: most_frequent
+    n_neighbors: 5
+    max_iter: 10
+    n_estimators: 50
+anomaly:
+  method: none
+  n_neighbors: 20
+  random_state: 42
+feature_selection:
+  enabled: false
+  min_votes: 2
+  random_state: 42
+  search_space:
+    select__min_votes:
+      type: int
+      low: 1
+      high: 3
+model:
+  type: decision_tree
+  params:
+    random_state: 42
+    class_weight: balanced
+tuning:
+  enabled: false
+  n_trials: 30
+  n_splits: 5
+  random_state: 42
+================================================================================
+
+Hyperparameters from config_adult.yaml: {'random_state': 42, 'class_weight': 'balanced'}
+
+Cross-validation (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision
+    1  0.933       0.730 0.202     0.797              0.730      0.570   0.603 0.586    0.596    0.730              0.438
+    2  0.922       0.706 0.216     0.796              0.706      0.580   0.535 0.557    0.543    0.706              0.422
+    3  0.946       0.731 0.215     0.806              0.731      0.597   0.587 0.592    0.589    0.731              0.450
+    4  0.927       0.701 0.226     0.776              0.701      0.531   0.557 0.544    0.551    0.701              0.402
+    5  0.945       0.701 0.244     0.785              0.701      0.554   0.539 0.546    0.542    0.701              0.409
+
+                   mean   std
+accuracy          0.792 0.012
+balanced_accuracy 0.714 0.015
+precision         0.566 0.025
+recall            0.564 0.030
+f1                0.565 0.023
+fbeta_2           0.564 0.026
+roc_auc           0.714 0.015
+average_precision 0.424 0.020
+
+roc_auc: train-validation gap mean = +0.221
+
+No-model floor (dummy, same folds): roc_auc = 0.500
+
+Out-of-fold predictions, development set (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         3154          497
+true 1          501          648
+
+              precision    recall  f1-score   support
+
+           0       0.86      0.86      0.86      3651
+           1       0.57      0.56      0.56      1149
+
+    accuracy                           0.79      4800
+   macro avg       0.71      0.71      0.71      4800
+weighted avg       0.79      0.79      0.79      4800
+
+Fairness by sex (development set, out-of-fold, threshold 0.5)
+FPR = share of true 0s predicted 1  ·  TPR = share of true 1s predicted 1  ·  predicted 1 = share of the group predicted 1
+
+  Our model:
+    Female               FPR = 0.08   TPR = 0.54   predicted 1 = 0.13   (n=1570, true 0s=1390)
+    Male                 FPR = 0.17   TPR = 0.57   predicted 1 = 0.29   (n=3230, true 0s=2261)
+
+Final model: decision_tree refit on all 4800 development rows.
+Features kept (36): age, education_num, capital_gain, capital_loss, hours_per_week, v01, v02, v03, v04, v05, v06, v07, v08, v09, v10, v11, v12, v13, v14, v15, v16, v17, v18, workclass, marital_status, occupation, relationship, native_country, v19, v20, v21, v22, v23, v24, v25, occupation_was_missing
+
+Scoreboard:
+            run         model  tuned  select imputer anomaly  roc_auc   std  untuned  floor
+20261124_204440 decision_tree  False   False  median    none    0.714 0.015    0.714  0.500
+20261124_204438         dummy  False   False  median    none    0.500 0.000    0.500  0.500

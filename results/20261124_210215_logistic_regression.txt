@@ -1,0 +1,146 @@
+================================================================================
+run: '20261124_210215'
+config: config.yaml
+data: data/compas_two_year_recidivism.csv
+test_set:
+  size: 0.2
+  random_state: 42
+cv:
+  n_splits: 5
+  shuffle: true
+  random_state: 42
+  metrics:
+  - accuracy
+  - balanced_accuracy
+  - precision
+  - recall
+  - f1
+  - fbeta_2
+  - roc_auc
+  - average_precision
+  selection_metric: roc_auc
+  n_jobs: -1
+preprocessing:
+  encoder: target
+  scaler: robust
+  imputation:
+    numeric_strategy: median
+    categorical_strategy: most_frequent
+    n_neighbors: 5
+    max_iter: 10
+    n_estimators: 50
+  clipping:
+    enabled: true
+    lower: 0.01
+    upper: 0.99
+anomaly:
+  method: none
+  n_neighbors: 20
+  random_state: 42
+feature_selection:
+  enabled: false
+  min_votes: 2
+  random_state: 42
+  search_space:
+    select__min_votes:
+      type: int
+      low: 1
+      high: 3
+model:
+  type: logistic_regression
+  params:
+    max_iter: 2000
+    class_weight: balanced
+tuning:
+  enabled: false
+  n_trials: 30
+  n_splits: 5
+  random_state: 42
+================================================================================
+
+Hyperparameters from config.yaml: {'max_iter': 2000, 'class_weight': 'balanced'}
+
+Cross-validation (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation    gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision
+    1  0.720       0.726 -0.006     0.677              0.671      0.652   0.608 0.630    0.617    0.726              0.676
+    2  0.727       0.694  0.033     0.653              0.649      0.618   0.606 0.612    0.608    0.694              0.636
+    3  0.719       0.726 -0.007     0.673              0.670      0.637   0.638 0.638    0.638    0.726              0.675
+    4  0.717       0.726 -0.009     0.674              0.670      0.642   0.627 0.634    0.630    0.726              0.716
+    5  0.719       0.721 -0.002     0.670              0.667      0.633   0.637 0.635    0.636    0.721              0.676
+
+                   mean   std
+accuracy          0.670 0.009
+balanced_accuracy 0.665 0.009
+precision         0.636 0.013
+recall            0.623 0.015
+f1                0.630 0.010
+fbeta_2           0.626 0.013
+roc_auc           0.719 0.014
+average_precision 0.676 0.028
+
+roc_auc: train-validation gap mean = +0.001
+
+No-model floor (dummy, same folds): roc_auc = 0.500
+
+Out-of-fold predictions, development set (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         2243          927
+true 1          980         1621
+
+              precision    recall  f1-score   support
+
+           0       0.70      0.71      0.70      3170
+           1       0.64      0.62      0.63      2601
+
+    accuracy                           0.67      5771
+   macro avg       0.67      0.67      0.67      5771
+weighted avg       0.67      0.67      0.67      5771
+
+Fairness by race (development set, out-of-fold, threshold 0.5)
+FPR = share of true 0s predicted 1  ·  TPR = share of true 1s predicted 1  ·  predicted 1 = share of the group predicted 1
+
+  Our model:
+    African-American     FPR = 0.38   TPR = 0.72   predicted 1 = 0.55   (n=2897, true 0s=1420)
+    Asian                FPR = 0.14   TPR = 0.43   predicted 1 = 0.21   (n=28, true 0s=21)
+    Caucasian            FPR = 0.21   TPR = 0.47   predicted 1 = 0.31   (n=1920, true 0s=1161)
+    Hispanic             FPR = 0.25   TPR = 0.50   predicted 1 = 0.34   (n=494, true 0s=311)
+    Native American      FPR = 0.33   TPR = 0.88   predicted 1 = 0.64   (n=14, true 0s=6)
+    Other                FPR = 0.23   TPR = 0.52   predicted 1 = 0.34   (n=291, true 0s=185)
+    unknown              FPR = 0.30   TPR = 0.70   predicted 1 = 0.50   (n=127, true 0s=66)
+
+  COMPAS's own score:
+    African-American     FPR = 0.45   TPR = 0.72   predicted 1 = 0.59   (n=2897, true 0s=1420)
+    Asian                FPR = 0.10   TPR = 0.71   predicted 1 = 0.25   (n=28, true 0s=21)
+    Caucasian            FPR = 0.23   TPR = 0.52   predicted 1 = 0.35   (n=1920, true 0s=1161)
+    Hispanic             FPR = 0.23   TPR = 0.44   predicted 1 = 0.31   (n=494, true 0s=311)
+    Native American      FPR = 0.17   TPR = 0.88   predicted 1 = 0.57   (n=14, true 0s=6)
+    Other                FPR = 0.14   TPR = 0.32   predicted 1 = 0.20   (n=291, true 0s=185)
+    unknown              FPR = 0.33   TPR = 0.69   predicted 1 = 0.50   (n=127, true 0s=66)
+
+Final model: logistic_regression refit on all 5771 development rows.
+Features kept (10): age, juv_fel_count, juv_misd_count, juv_other_count, priors_count, sex, age_cat, c_charge_degree, priors_count_was_missing, c_charge_degree_was_missing
+
+Scoreboard:
+            run                  model  tuned  select       imputer clipping          anomaly  roc_auc   std  untuned  floor
+20261124_204616                xgboost   True   False        median                      none    0.729 0.014    0.724  0.500
+20261031_215813      gradient_boosting   True   False                                            0.728 0.015    0.727  0.500
+20261031_215902 hist_gradient_boosting   True   False                                            0.728 0.015    0.717  0.500
+20261031_215530  oblique_random_forest   True   False                                            0.727 0.015    0.686  0.500
+20261031_215702               adaboost   True   False                                            0.726 0.014    0.723  0.500
+20261031_215436          random_forest   True   False                                            0.726 0.013    0.684  0.500
+20261124_204522                xgboost  False   False           knn                      none    0.725 0.015    0.725  0.500
+20261124_204551                xgboost   True    True        median                      none    0.725 0.012    0.721  0.500
+20261124_204519                xgboost  False   False        median                      none    0.724 0.017    0.724  0.500
+20261124_204525                xgboost  False   False     iterative                      none    0.724 0.018    0.724  0.500
+20261124_204528                xgboost  False   False random_forest                      none    0.723 0.016    0.723  0.500
+20261124_210210                xgboost  False   False        median     True             none    0.721 0.019    0.721  0.500
+20261124_204548                xgboost  False   False        median                       lof    0.721 0.016    0.721  0.500
+20261124_204545                xgboost  False   False        median          isolation_forest    0.719 0.016    0.719  0.500
+20261124_210215    logistic_regression  False   False        median     True             none    0.719 0.014    0.719  0.500
+20261124_210213    logistic_regression  False   False        median    False             none    0.719 0.014    0.719  0.500
+20261031_215404    logistic_regression   True   False                                            0.718 0.014    0.719  0.500
+20261031_215426          decision_tree   True   False                                            0.718 0.015    0.606  0.500
+20261031_215415            naive_bayes   True   False                                            0.715 0.011    0.685  0.500
+20261031_215401                  dummy  False   False                                            0.500 0.000    0.500  0.500

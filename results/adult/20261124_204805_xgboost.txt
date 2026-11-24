@@ -1,0 +1,156 @@
+================================================================================
+run: '20261124_204805'
+config: config_adult.yaml
+data: data/adult_train.csv
+test_set:
+  size: 0.2
+  random_state: 42
+cv:
+  n_splits: 5
+  shuffle: true
+  random_state: 42
+  metrics:
+  - accuracy
+  - balanced_accuracy
+  - precision
+  - recall
+  - f1
+  - fbeta_2
+  - roc_auc
+  - average_precision
+  selection_metric: roc_auc
+  n_jobs: -1
+preprocessing:
+  encoder: target
+  scaler: robust
+  imputation:
+    numeric_strategy: median
+    categorical_strategy: most_frequent
+    n_neighbors: 5
+    max_iter: 10
+    n_estimators: 50
+anomaly:
+  method: none
+  n_neighbors: 20
+  random_state: 42
+feature_selection:
+  enabled: true
+  min_votes: 2
+  random_state: 42
+  search_space:
+    select__min_votes:
+      type: int
+      low: 1
+      high: 3
+model:
+  type: xgboost
+  params:
+    n_estimators: 300
+    learning_rate: 0.05
+    max_depth: 4
+    random_state: 42
+    n_jobs: -1
+tuning:
+  enabled: true
+  n_trials: 30
+  n_splits: 5
+  random_state: 42
+================================================================================
+
+Hyperparameters from config_adult.yaml: {'n_estimators': 300, 'learning_rate': 0.05, 'max_depth': 4, 'random_state': 42, 'n_jobs': -1}
+
+Cross-validation (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation    gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision
+    1  0.941       0.913  0.028     0.868              0.799      0.750   0.668 0.707    0.683    0.913              0.807
+    2  0.939       0.918  0.021     0.859              0.756      0.795   0.557 0.655    0.592    0.918              0.803
+    3  0.935       0.937 -0.001     0.880              0.802      0.811   0.652 0.723    0.679    0.937              0.846
+    4  0.945       0.892  0.053     0.850              0.763      0.729   0.596 0.656    0.618    0.892              0.769
+    5  0.938       0.907  0.031     0.861              0.785      0.746   0.639 0.689    0.658    0.907              0.800
+
+                   mean   std
+accuracy          0.864 0.011
+balanced_accuracy 0.781 0.021
+precision         0.766 0.035
+recall            0.622 0.046
+f1                0.686 0.030
+fbeta_2           0.646 0.040
+roc_auc           0.913 0.016
+average_precision 0.805 0.027
+
+roc_auc: train-validation gap mean = +0.026
+
+No-model floor (dummy, same folds): roc_auc = 0.500
+
+Nested cross-validation (the tuning procedure, estimated honestly) (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation    gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision  inner_best  model__n_estimators  model__learning_rate  model__max_depth  model__min_child_weight  model__subsample  model__colsample_bytree  model__reg_lambda  model__reg_alpha  model__gamma  select__min_votes
+    1  0.919       0.911  0.009     0.867              0.792      0.756   0.651 0.700    0.669    0.911              0.801       0.905                  420                 0.171                 4                    2.612             0.786                    0.614              1.549             0.930         4.170                  1
+    2  0.925       0.910  0.014     0.851              0.740      0.781   0.526 0.629    0.563    0.910              0.780       0.910                  541                 0.036                 8                    1.557             0.805                    0.758              0.426             0.542         3.745                  1
+    3  0.908       0.927 -0.018     0.865              0.778      0.775   0.613 0.684    0.640    0.927              0.819       0.899                  269                 0.048                 2                    1.984             0.728                    0.749              2.578             0.518         4.890                  1
+    4  0.929       0.887  0.042     0.848              0.756      0.731   0.578 0.646    0.603    0.887              0.757       0.914                  435                 0.148                 3                    1.232             0.628                    0.863              0.372             0.011         4.390                  1
+    5  0.921       0.906  0.015     0.857              0.774      0.746   0.613 0.673    0.636    0.906              0.798       0.908                  303                 0.029                 4                    2.208             0.801                    0.581              1.254             0.083         3.604                  2
+
+                   mean   std
+accuracy          0.858 0.008
+balanced_accuracy 0.768 0.021
+precision         0.758 0.020
+recall            0.596 0.047
+f1                0.666 0.029
+fbeta_2           0.622 0.041
+roc_auc           0.908 0.014
+average_precision 0.791 0.023
+
+roc_auc: train-validation gap mean = +0.012
+
+Tuning on the whole development set (30 Optuna trials, metric: roc_auc)
+Best hyperparameters: {'model__n_estimators': 299, 'model__learning_rate': 0.16128024347932657, 'model__max_depth': 3, 'model__min_child_weight': 1.6702291279313257, 'model__subsample': 0.7999610770028628, 'model__colsample_bytree': 0.8652127830853548, 'model__reg_lambda': 0.16073883036594344, 'model__reg_alpha': 0.002778951223846728, 'model__gamma': 3.0173944679064504, 'select__min_votes': 1}
+Best mean CV score:   0.910  (the maximum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean roc_auc  model__colsample_bytree  model__gamma  model__learning_rate  model__max_depth  model__min_child_weight  model__n_estimators  model__reg_alpha  model__reg_lambda  model__subsample  select__min_votes   std
+    29         0.910                    0.865         3.017                 0.161                 3                    1.670                  299             0.003              0.161             0.800                  1 0.017
+    17         0.910                    0.749         3.701                 0.119                 3                    1.267                  303             0.068              0.980             0.718                  1 0.016
+    25         0.910                    0.802         2.719                 0.093                 3                    1.683                  511             0.008              2.104             0.737                  1 0.018
+    21         0.910                    0.899         3.092                 0.177                 2                    1.771                  346             0.001              0.616             0.716                  1 0.018
+    18         0.909                    0.858         2.963                 0.115                 2                    1.053                  326             0.011              1.826             0.683                  1 0.017
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = 0.907
+  honest score on the outer folds (validation)     mean = 0.908
+  optimism = -0.001   -> report the honest one
+
+Out-of-fold predictions, development set (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         3431          220
+true 1          464          685
+
+              precision    recall  f1-score   support
+
+           0       0.88      0.94      0.91      3651
+           1       0.76      0.60      0.67      1149
+
+    accuracy                           0.86      4800
+   macro avg       0.82      0.77      0.79      4800
+weighted avg       0.85      0.86      0.85      4800
+
+Fairness by sex (development set, out-of-fold, threshold 0.5)
+FPR = share of true 0s predicted 1  ·  TPR = share of true 1s predicted 1  ·  predicted 1 = share of the group predicted 1
+
+  Our model:
+    Female               FPR = 0.02   TPR = 0.55   predicted 1 = 0.08   (n=1570, true 0s=1390)
+    Male                 FPR = 0.08   TPR = 0.60   predicted 1 = 0.24   (n=3230, true 0s=2261)
+
+Final model: xgboost refit on all 4800 development rows.
+Features kept (8): age, education_num, capital_gain, capital_loss, hours_per_week, marital_status, occupation, relationship
+
+Scoreboard:
+            run               model  tuned  select imputer anomaly  roc_auc   std  untuned  floor
+20261124_204446             xgboost  False    True  median    none    0.913 0.016    0.913  0.500
+20261124_204805             xgboost   True    True  median    none    0.908 0.014    0.913  0.500
+20261124_204633             xgboost   True   False  median    none    0.906 0.017    0.905  0.500
+20261124_204443             xgboost  False   False  median    none    0.905 0.018    0.905  0.500
+20261124_204705 logistic_regression   True    True  median    none    0.896 0.015    0.896  0.500
+20261124_204440       decision_tree  False   False  median    none    0.714 0.015    0.714  0.500
+20261124_204438               dummy  False   False  median    none    0.500 0.000    0.500  0.500

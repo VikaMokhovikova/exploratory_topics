@@ -69,32 +69,42 @@ def oof_classification_report(y_true, oof_proba, threshold: float = 0.5) -> str:
 
 
 def fairness_report(y_true, oof_proba, extras: pd.DataFrame, sensitive_attr: str = "race",
-                    threshold: float = 0.5) -> str:
+                    threshold: float = 0.5, reference: dict = None) -> str:
     """
-    False positive rate (share of people who did not reoffend but were predicted to) per
-    group of `sensitive_attr`, for the model's out-of-fold predictions and for COMPAS's own
-    score (`score_text` other than "Low" counts as predicted to reoffend), on the same rows.
-    Rows with an unknown group are reported as "unknown". A simple check, not a full audit.
+    Per group of `sensitive_attr`, on the out-of-fold predictions: the false positive rate
+    (share of true 0s predicted 1), the true positive rate (share of true 1s predicted 1) and
+    the share of the group predicted 1. Rows with an unknown group are reported as "unknown".
+
+    `reference` (optional, from `data.reference_score` in the config): an existing score in
+    `extras` to audit on the same rows, as {"column", "name", "negative_values"}; its values in
+    `negative_values` count as predicted 0 (COMPAS: `score_text` "Low"). A simple check, not a
+    full audit.
     """
+    if extras is None or sensitive_attr not in extras.columns:
+        return f"Fairness: no column '{sensitive_attr}' in the data, nothing to audit.\n"
     df = extras.copy()
     df[sensitive_attr] = df[sensitive_attr].astype(object).fillna("unknown")
     df["y_true"] = pd.Series(y_true).values
     df["y_pred_model"] = (oof_proba >= threshold).astype(int)
-    df["y_pred_compas"] = (df["score_text"] != "Low").astype(int)
+    predictions = [("Our model", "y_pred_model")]
+    if reference and reference.get("column") in df.columns:
+        df["y_pred_reference"] = (~df[reference["column"]].isin(reference.get("negative_values", []))).astype(int)
+        predictions.append((reference.get("name", reference["column"]), "y_pred_reference"))
 
     lines = [
-        f"False positive rate by {sensitive_attr} (development set, out-of-fold)",
-        "(share of people who did NOT reoffend, but were predicted to)",
+        f"Fairness by {sensitive_attr} (development set, out-of-fold, threshold {threshold})",
+        "FPR = share of true 0s predicted 1  ·  TPR = share of true 1s predicted 1  ·  "
+        "predicted 1 = share of the group predicted 1",
         "",
     ]
-    for label, col in [("Our model", "y_pred_model"), ("COMPAS's own score", "y_pred_compas")]:
+    for label, col in predictions:
         lines.append(f"  {label}:")
         for group, g in df.groupby(sensitive_attr):
-            negatives = g[g["y_true"] == 0]
-            if len(negatives) == 0:
-                continue
-            fpr = (negatives[col] == 1).mean()
-            lines.append(f"    {group:<20s} FPR = {fpr:.2f}  (n={len(negatives)})")
+            negatives, positives = g[g["y_true"] == 0], g[g["y_true"] == 1]
+            fpr = (negatives[col] == 1).mean() if len(negatives) else float("nan")
+            tpr = (positives[col] == 1).mean() if len(positives) else float("nan")
+            lines.append(f"    {str(group):<20s} FPR = {fpr:.2f}   TPR = {tpr:.2f}   predicted 1 = {g[col].mean():.2f}"
+                         f"   (n={len(g)}, true 0s={len(negatives)})")
         lines.append("")
     return "\n".join(lines)
 

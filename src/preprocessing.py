@@ -1,9 +1,13 @@
 import numpy as np
 import pandas as pd
 from category_encoders import CountEncoder
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
-from sklearn.impute import KNNImputer, SimpleImputer
+from sklearn.ensemble import IsolationForest, RandomForestRegressor
+from sklearn.experimental import enable_iterative_imputer  # noqa: F401  (makes IterativeImputer importable)
+from sklearn.impute import IterativeImputer, KNNImputer, SimpleImputer
 from sklearn.model_selection import train_test_split
+from sklearn.neighbors import LocalOutlierFactor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import (
     MinMaxScaler, OneHotEncoder, OrdinalEncoder, RobustScaler, StandardScaler, TargetEncoder,
@@ -40,6 +44,19 @@ def _canonicalize_categories(df: pd.DataFrame, columns_and_maps: dict, placehold
     return out
 
 
+def _replace_placeholders(df: pd.DataFrame, placeholder_tokens: set) -> pd.DataFrame:
+    """
+    Every text column, not only the ones with a canonical-spelling map: a value that is a
+    placeholder token once stripped (`?`, `-`, ...) becomes NaN. Other values are left as they are.
+    (Week 9: Adult's `?` sits in `workclass`, `occupation`, `native_country`, which have no map.)
+    """
+    out = df.copy()
+    for col in out.select_dtypes(include=["object", "string"]).columns:
+        is_placeholder = out[col].notna() & out[col].astype(str).str.strip().isin(placeholder_tokens)
+        out.loc[is_placeholder, col] = np.nan
+    return out
+
+
 def clean_dataset(df: pd.DataFrame, diagnostics_config: dict) -> pd.DataFrame:
     """
     Applies the cleaning rules in `diagnostics_config`: placeholder tokens and domain-rule
@@ -55,6 +72,7 @@ def clean_dataset(df: pd.DataFrame, diagnostics_config: dict) -> pd.DataFrame:
 
     flag_invalid_values(out, diagnostics_config.get("validity_rules", {}))
     out = _canonicalize_categories(out, diagnostics_config.get("canonical_categories", {}), placeholder_tokens)
+    out = _replace_placeholders(out, placeholder_tokens)
 
     columns_to_drop = [c for c in diagnostics_config.get("redundant_columns", []) if c in out.columns]
     return out.drop(columns=columns_to_drop)
@@ -96,17 +114,19 @@ def add_engineered_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def split_features_target(df: pd.DataFrame, data_config: dict, mnar_indicator_sources: list):
     """
-    Returns (X, y, extras). `extras` holds the columns kept out of the features for auditing
-    (the sensitive attribute and COMPAS's own score). On label-free data `y` is None.
+    Returns (X, y, extras). `extras` holds the columns kept out of the features for auditing:
+    the sensitive attribute and, if `data_config["reference_score"]` names one, an existing
+    score to compare with (COMPAS's own `score_text`). On label-free data `y` is None.
     """
     target = data_config["target"]
     sensitive_attr = data_config["sensitive_attr"]
     drop_columns = data_config.get("drop_columns", [])
+    reference_column = (data_config.get("reference_score") or {}).get("column")
 
     df = add_missingness_indicators(df, mnar_indicator_sources)
     y = df[target] if target in df.columns else None
 
-    extras_cols = [c for c in [sensitive_attr, "score_text"] if c in df.columns]
+    extras_cols = [c for c in [sensitive_attr, reference_column] if c and c in df.columns]
     extras = df[extras_cols].copy() if extras_cols else None
 
     always_drop = set(drop_columns) | {target, sensitive_attr}
@@ -127,29 +147,80 @@ _ENCODERS = {
 }
 
 
+# Numeric imputers (week 10). "iterative" is MICE with one completed dataset; "random_forest" is
+# the missForest idea (each column predicted from the others by a random forest). All of them
+# learn only from the feature columns, never from the target, so they also run on data to predict.
+_NUMERIC_IMPUTERS = {
+    "median": lambda cfg, seed: SimpleImputer(strategy="median"),
+    "mean": lambda cfg, seed: SimpleImputer(strategy="mean"),
+    "knn": lambda cfg, seed: KNNImputer(n_neighbors=cfg.get("n_neighbors", 5)),
+    "iterative": lambda cfg, seed: IterativeImputer(max_iter=cfg.get("max_iter", 10), random_state=seed),
+    "random_forest": lambda cfg, seed: IterativeImputer(
+        estimator=RandomForestRegressor(n_estimators=cfg.get("n_estimators", 50), min_samples_leaf=5,
+                                        random_state=seed, n_jobs=-1),
+        max_iter=cfg.get("max_iter", 10), random_state=seed),
+}
+
+
+class QuantileClipper(TransformerMixin, BaseEstimator):
+    """
+    Week 11 challenge ("cap instead of score"). Learns the `lower` and `upper` quantiles of each
+    numeric column on the training rows (ignoring NaN) and clips every row to them: an extreme
+    value is pulled back to the limit instead of being removed or flagged. Missing values stay
+    missing (the imputer after it fills them). Fitted inside the Pipeline, so in CV the limits
+    come from each fold's training rows only, and new people are clipped to the saved limits.
+    """
+
+    def __init__(self, lower: float = 0.01, upper: float = 0.99):
+        self.lower = lower
+        self.upper = upper
+
+    def fit(self, X, y=None):
+        if not 0 <= self.lower < self.upper <= 1:
+            raise ValueError(f"QuantileClipper needs 0 <= lower < upper <= 1, got {self.lower}, {self.upper}")
+        values = np.asarray(X, dtype=float)
+        self.lower_ = np.nanquantile(values, self.lower, axis=0)
+        self.upper_ = np.nanquantile(values, self.upper, axis=0)
+        self.n_features_in_ = values.shape[1]
+        if hasattr(X, "columns"):
+            self.feature_names_in_ = np.asarray(X.columns, dtype=object)
+        return self
+
+    def transform(self, X):
+        return np.clip(np.asarray(X, dtype=float), self.lower_, self.upper_)   # NaN stays NaN
+
+    def get_feature_names_out(self, input_features=None):
+        if input_features is None:
+            input_features = getattr(self, "feature_names_in_", [f"x{i}" for i in range(self.n_features_in_)])
+        return np.asarray(input_features, dtype=object)
+
+
 def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     """
-    Builds the unfitted ColumnTransformer described by `preprocessing_config`: imputation and
-    scaling for numeric columns, imputation and encoding for categorical ones, and the
-    missingness flags passed through. Every encoder tolerates unseen categories.
+    Builds the unfitted ColumnTransformer described by `preprocessing_config`: scaling and
+    imputation for numeric columns (optionally clipped to learned quantiles first,
+    `preprocessing.clipping`; scaled before imputing, so distance-based imputers compare columns
+    on one scale; scalers ignore NaN when fitting), imputation and encoding for categorical
+    ones, and the missingness flags passed through. Every encoder tolerates unseen categories.
     """
     imputation = preprocessing_config.get("imputation", {})
     scaler_factory = _SCALERS[preprocessing_config["scaler"]]
     scaler = scaler_factory() if callable(scaler_factory) else scaler_factory
     encoder = _ENCODERS[preprocessing_config["encoder"]](preprocessing_config.get("random_state"))
-
     numeric_strategy = imputation.get("numeric_strategy", "median")
-    if numeric_strategy == "knn":
-        # KNN measures distances, so the columns are scaled first (the scalers ignore NaN when fitting).
-        numeric_pipeline = Pipeline([
-            ("scale", scaler),
-            ("impute", KNNImputer(n_neighbors=imputation.get("n_neighbors", 5))),
-        ])
-    else:
-        numeric_pipeline = Pipeline([
-            ("impute", SimpleImputer(strategy=numeric_strategy)),
-            ("scale", scaler),
-        ])
+    if numeric_strategy not in _NUMERIC_IMPUTERS:
+        raise ValueError(f"Unknown numeric_strategy: {numeric_strategy}. Options: {list(_NUMERIC_IMPUTERS)}")
+
+    clipping = preprocessing_config.get("clipping") or {}
+    numeric_steps = []
+    if clipping.get("enabled", False):              # week 11 challenge: cap extremes before scaling
+        numeric_steps.append(("clip", QuantileClipper(lower=clipping.get("lower", 0.01),
+                                                      upper=clipping.get("upper", 0.99))))
+    numeric_steps += [
+        ("scale", scaler),
+        ("impute", _NUMERIC_IMPUTERS[numeric_strategy](imputation, preprocessing_config.get("random_state"))),
+    ]
+    numeric_pipeline = Pipeline(numeric_steps)
     categorical_pipeline = Pipeline([
         ("impute", SimpleImputer(strategy=imputation.get("categorical_strategy", "most_frequent"))),
         ("encode", encoder),
@@ -170,3 +241,45 @@ def split_dev_test(X, y, extras, test_size: float, random_state: int):
     extras_test, row-aligned.
     """
     return train_test_split(X, y, extras, test_size=test_size, random_state=random_state, stratify=y)
+
+
+class AnomalyScore(TransformerMixin, BaseEstimator):
+    """
+    Week 11. Appends one column, `anomaly_score`, to the preprocessed features: how unusual
+    each row is compared with the training rows (higher = more unusual). `method` is
+    "isolation_forest" (the theory's s(x): about 0.5 for ordinary rows, close to 1 for
+    anomalies) or "lof" (the Local Outlier Factor, about 1 for ordinary rows; `n_neighbors`
+    should be larger than the largest group of identical rows). The detector is fitted on the
+    training rows only and then scores any rows, so it runs unchanged in CV and on data to predict.
+    """
+
+    def __init__(self, method: str = "isolation_forest", n_neighbors: int = 20, random_state=None):
+        self.method = method
+        self.n_neighbors = n_neighbors
+        self.random_state = random_state
+
+    def fit(self, X, y=None):
+        if self.method == "isolation_forest":
+            self.detector_ = IsolationForest(random_state=self.random_state)
+        elif self.method == "lof":
+            self.detector_ = LocalOutlierFactor(n_neighbors=self.n_neighbors, novelty=True)
+        else:
+            raise ValueError(f"Unknown anomaly method: {self.method}. Options: isolation_forest, lof")
+        self.detector_.fit(X)
+        self.n_features_in_ = np.asarray(X).shape[1]
+        return self
+
+    def fit_transform(self, X, y=None):
+        """Fits on X and scores it. LOF scores its own training rows without counting each row as its own neighbour."""
+        self.fit(X, y)
+        if self.method == "lof":
+            return np.column_stack([np.asarray(X), -self.detector_.negative_outlier_factor_])
+        return self.transform(X)
+
+    def transform(self, X):
+        return np.column_stack([np.asarray(X), -self.detector_.score_samples(X)])
+
+    def get_feature_names_out(self, input_features=None):
+        if input_features is None:
+            input_features = [f"x{i}" for i in range(self.n_features_in_)]
+        return np.asarray(list(input_features) + ["anomaly_score"], dtype=object)
