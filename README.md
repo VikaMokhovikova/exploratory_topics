@@ -28,8 +28,10 @@ src/
   evaluate.py          scorers, CV with out-of-fold probabilities, reports, fairness, corrected paired t-test
   tuning.py            Optuna tuning, nested CV, tuning report
   results.py           save_scores() (the scoreboard), save_run() (a full text report per run)
+  explain.py           permutation importance, SHAP and LIME of the final model; explain_global(), explain_rows() (week 13)
 data/                  compas_two_year_recidivism.csv, compas_new_people.csv; adult_train.csv, adult_new.csv (+ ADULT_README.md)
-results/               runs.csv (the COMPAS scoreboard) + one full report per run; results/adult/ the same for Adult
+results/               runs.csv (the COMPAS scoreboard) + one full report per run; results/adult/ the same for Adult;
+                       explain_<run>/: the explanation plots of a run (week 13)
 predictions/           adult_new_predictions.csv: the 2,000 new Adult people, predicted (week 9)
 models/                the saved fitted pipelines (not committed: rebuilt by every run of main.py)
 notebooks/             one notebook per week (below); they import the pipeline code from src/
@@ -47,6 +49,7 @@ notebooks/             one notebook per week (below); they import the pipeline c
 | W9 | [week09_beyond_compas.ipynb](notebooks/week09_beyond_compas.ipynb): Adult income: cleaning check, runs vs the target scores, features kept, predictions |
 | W10 | [week10_missing_values_and_deployment.ipynb](notebooks/week10_missing_values_and_deployment.ipynb): the label trap, which imputer guesses best, imputers in the pipeline, predicting new people |
 | W11 | [week11_outliers.ipynb](notebooks/week11_outliers.ipynb): Isolation Forest vs LOF, are the outliers the reoffenders, the anomaly score as a feature |
+| W13 | [week13_explanations.ipynb](notebooks/week13_explanations.ipynb): permutation importance vs SHAP, two people explained with SHAP and LIME, LIME stability, fairness by race (proxies) |
 
 ## How to run
 
@@ -61,13 +64,14 @@ python main.py --model adaboost --trials 5      # fewer Optuna trials while test
 python main.py --imputer knn --anomaly lof --selection on    # override one setting without editing the config
 python main.py --clip on                        # clip numeric columns to learned 1st/99th percentiles (W11 challenge)
 python main.py config_adult.yaml                # another problem: its own config (week 9)
+python main.py --no-tuning --explain off        # skip the explanations (week 13) for a quick run
 
 python predict.py data/compas_new_people.csv predictions.csv                                    # predict new people
 python predict.py data/adult_new.csv predictions/adult_new_predictions.csv --config config_adult.yaml
 python compare.py <run_a> <run_b>               # corrected paired t-test of two runs (--scoreboard results/adult/runs.csv)
 ```
 
-Every run prints all metrics and the features that reach the model, adds one row to the config's scoreboard (`results/runs.csv`, or `results/adult/runs.csv`), writes a full report (per-fold tables, tuning, confusion matrix, fairness) to `results/<run>_<model>.txt` and saves the final fitted pipeline to `output.model_path` (`models/model.joblib`), which `predict.py` loads. The locked test set is never used.
+Every run prints all metrics and the features that reach the model, explains the final model (if `explain.enabled`: plots in `results/explain_<run>/`), adds one row to the config's scoreboard (`results/runs.csv`, or `results/adult/runs.csv`), writes a full report (per-fold tables, tuning, confusion matrix, fairness) to `results/<run>_<model>.txt` and saves the final fitted pipeline to `output.model_path` (`models/model.joblib`), which `predict.py` loads. The locked test set is never used.
 
 On macOS, XGBoost needs the OpenMP runtime: `brew install libomp` if `import xgboost` fails.
 
@@ -85,6 +89,7 @@ On macOS, XGBoost needs the OpenMP runtime: `brew install libomp` if `import xgb
 | **W9** | **Beyond COMPAS (option A, Adult income):** `main.py` takes the config file as an argument (`python main.py config_adult.yaml`); every COMPAS assumption moved out of `src/` into the config: placeholders cleaned in **every** text column (not only the mapped ones), the audited score (`data.reference_score`) optional instead of a hard-coded `score_text`, the fairness report generic (FPR, TPR and share predicted 1 per group), a run stops if a listed feature is missing and lists the columns left out. Own `output` folder per config. Predictions for `adult_new.csv` in `predictions/`. |
 | **W10** | **Missing values + deployment:** `_NUMERIC_IMPUTERS` (`median`, `mean`, `knn`, `iterative` = MICE, `random_forest` = missForest), numeric columns **scaled first, then imputed**; imputer in the report header and on the scoreboard. `main.py` **saves the final fitted pipeline** (`output.model_path`, joblib); new **`predict.py`** cleans a new CSV with the same rules (never dropping a row), checks the columns, predicts every row. `compas_new_people.csv` in `data/`; `models/` and `predictions.csv` in `.gitignore`. |
 | **W11** | **Outliers:** `AnomalyScore` step (Isolation Forest or LOF with `novelty=True`, fitted on each fold's training rows) right after `"prep"`, appending `anomaly_score` as a feature; `anomaly` section in the config (`method: none` by default), `--anomaly` override, anomaly method on the scoreboard and in the report; `features_used()` passes the names through the step. `predict.py` unchanged: the fitted detector is part of the saved pipeline. Challenge "cap instead of score": `QuantileClipper` (learns each numeric column's 1st/99th percentile on the training rows, clips to them; first step of the numeric branch), `preprocessing.clipping` in both configs (off by default), `--clip on/off`, clipping on the scoreboard and in the report header. |
+| **W13** | **Explaining the model:** new `src/explain.py` (the course's nine functions: `permutation_importances` on the validation rows of each fold, `shap_explanation` with TreeSHAP or the model-agnostic fallback, `lime_explanations` on the whole pipeline, and the plots), `explain` section in `config.yaml` (`ids: [9783, 2656]`; in `config_adult.yaml` off), called by `main.py` after the final refit: global rankings + two people explained, printed, added to the report, plots saved to `results/explain_<run>/`; `--explain on/off` override; `shap`, `lime` in `requirements.txt`. The model itself is unchanged (run `20261210_122945` = last week's best run, same score). |
 
 ## Preprocessing decisions
 
@@ -271,6 +276,35 @@ The Isolation Forest outliers (many juvenile records combined with many priors) 
 
 Clipping **never helps**, and on Adult it slightly but consistently hurts XGBoost. The extremes are real and informative: the 53 COMPAS people with 24+ priors reoffend 79% of the time (46% for everyone else), and the 50 Adult people with `capital_gain` above 15,024 earn > 50K 96% of the time. Clipping merges them with the people at the limit. Trees don't care about scale, so for them clipping can only remove information; logistic regression already gets the robust scaler, so the few clipped values barely move its coefficients. Like the anomaly score, the cap stays **off** (`clipping.enabled: false`); it is an option for a model sensitive to extreme values (e.g. KNN or an unscaled linear model).
 
+### W13 · Explaining the model
+
+Run `20261210_122945` (`python main.py`: tuned XGBoost, all 10 features, ROC-AUC 0.729 ± 0.014, same as last week). Plots: [`results/explain_20261210_122945/`](results/explain_20261210_122945/); details in the [notebook](notebooks/week13_explanations.ipynb).
+
+**The 3 most important features**
+
+| Rank | Permutation importance (drop in ROC-AUC, mean ± std over 5 folds) | mean \|SHAP\| (change in the probability, 1,000 rows) |
+|---|---|---|
+| 1 | `priors_count` 0.147 ± 0.012 | `priors_count` 0.136 |
+| 2 | `age` 0.053 ± 0.008 | `age` 0.073 |
+| 3 | `age_cat` 0.008 ± 0.004 | `age_cat` 0.029 |
+
+![Permutation importance vs SHAP](results/explain_20261210_122945/rankings.png)
+
+**Same order**, for the top 3 and down to `sex`, `juv_other_count` and `c_charge_degree` (below that, everything is ≈ 0 and the order is noise). The sizes differ for `age_cat`: 4× larger by SHAP. It is a coarse copy of `age`, so when it is shuffled the model still has `age` and the score barely drops (permutation importance sees it as redundant), while SHAP shares the credit for "young" between the two. The small features (`sex`, juvenile counts, charge degree) move the predictions a little (SHAP ≈ 0.01) without making the model more right (permutation ≈ 0.001–0.003). Directions in the beeswarm make sense: more priors → higher probability, older → lower.
+
+**Two people in plain words**
+
+![Person 9783: SHAP and LIME](results/explain_20261210_122945/person_9783.png)
+
+- **Person 9783, probability 0.80** (23, male, 6 priors, felony charge; reoffended). *SHAP:* starting from the average person (0.47), his 6 priors add +0.20 and his young age adds +0.13 (`age` and `age_cat` +0.06 each); nothing else matters. *LIME:* "more than 4 priors" +0.36, "25 or younger" +0.16, "Less than 25" +0.06. **They agree** on the reasons, order and direction (LIME's weights are larger because it compares with fake people *without* more than 4 priors, not with the average person). LIME's fidelity is **R² 0.74** and its top 3 is the same across 10 seeds: **trustworthy**.
+- **Person 2656, probability 0.20** (58, male, 1 prior, felony charge; did not reoffend). *SHAP:* his age lowers the probability by 0.17 (`age` −0.13, `age_cat` −0.03) and his single prior by 0.10. *LIME:* "0 < priors ≤ 2" −0.16, "older than 42" −0.14, plus "no other juvenile record" −0.06, which SHAP gives ≈ 0 (the average person has none either). **Same two reasons, same direction**, but LIME's fidelity is only **R² 0.26** (and its 3rd reason changes with the seed): its linear model fits the pipeline badly around him, so **not enough to trust LIME**; I rely on SHAP for him.
+
+**Challenges** ([notebook](notebooks/week13_explanations.ipynb), sections 3–4):
+- *LIME stability:* for 9783 the top 3 never changes with `num_features = 3` over 10 seeds; for 2656 the top 2 is always `priors_count`, `age`, but the 3rd changes (4 different sets out of 10), and more features don't raise R² (≈ 0.25 with 3, 5 or 8).
+- *Fairness by race (out-of-fold, threshold 0.5):* FPR **0.30** for African-American vs **0.16** for Caucasian defendants, FNR 0.35 vs 0.58. Mean |SHAP| is about the same for every group, but **`priors_count` pushes the probability up for African-American defendants (+0.03 on average) and down for the others (−0.02 to −0.05)**, because the recorded priors differ (mean 4.3 vs 2.5). My guess was right: race is not a feature, but `priors_count` works as a proxy and reproduces the gap.
+
+*Note:* with XGBoost 3.2, `shap.TreeExplainer` (shap 0.49, the last version for Python 3.10) can't read the model (`base_score` is stored as `'[4.5E-1]'`), so `shap_explanation()` uses its fallback. With 10 features that is SHAP's **exact** explainer (all 2¹⁰ feature subsets against the same 100 background rows): the same Shapley values, only slower (~20 s for all 5,771 rows; base + contributions = the probability, checked).
+
 ## Beyond COMPAS (W9, option A: Adult income)
 
 The question: does a person earn more than 50,000 USD a year (`income_over_50k`, 24% yes)? 6,000 labelled people (`data/adult_train.csv`) and 2,000 new ones to predict (`data/adult_new.csv`); column descriptions in [`data/ADULT_README.md`](data/ADULT_README.md).
@@ -319,7 +353,7 @@ The hardest assumption to find was the cleaning one: nothing crashed, the `"?"` 
 
 ## Best model (current)
 
-**COMPAS: tuned XGBoost, ROC-AUC 0.729 ± 0.014 (nested CV, development set)**, accuracy 0.682, F1 0.618: 157 trees of depth 3, learning rate 0.04, `subsample` ≈ 0.5 and strong split pruning (`gamma` ≈ 2.7). It is the `config.yaml` default (median imputation, no anomaly score, no feature selection) and the model saved for `predict.py`. It ties with last week's tuned gradient boosting (0.728, p = 0.87) and the other ensembles, and is better than logistic regression, the single tree and Naive Bayes. Weeks 8–11 added options (selection, model-based imputers, anomaly scores) that **don't** change the score on COMPAS, each checked with the corrected test.
+**COMPAS: tuned XGBoost, ROC-AUC 0.729 ± 0.014 (nested CV, development set)**, accuracy 0.682, F1 0.618: 157 trees of depth 3, learning rate 0.04, `subsample` ≈ 0.5 and strong split pruning (`gamma` ≈ 2.7). It is the `config.yaml` default (median imputation, no anomaly score, no feature selection) and the model saved for `predict.py`. It ties with last week's tuned gradient boosting (0.728, p = 0.87) and the other ensembles, and is better than logistic regression, the single tree and Naive Bayes. Weeks 8–11 added options (selection, model-based imputers, anomaly scores) that **don't** change the score on COMPAS, each checked with the corrected test. Week 13 explains it: it relies on `priors_count` and age (`age`, `age_cat`) and little else, and `priors_count` carries the race gap in false positives.
 
 **Adult income (W9): tuned XGBoost with feature selection, ROC-AUC 0.908 ± 0.014, accuracy 0.858, F1 0.666 (nested CV)**, on 8 of 36 columns.
 

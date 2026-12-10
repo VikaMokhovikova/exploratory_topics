@@ -145,6 +145,16 @@ tuning:
       model__reg_alpha: {type: float, low: 0.001, high: 10.0, log: true}
       model__gamma: {type: float, low: 0.0, high: 5.0}
 
+# Week 13: explanations of the final model (src/explain.py). Off by default here; `--explain on` to run them.
+explain:
+  enabled: false
+  n_rows: 1000
+  n_background: 100
+  n_repeats: 5
+  lime_num_features: 5
+  random_state: 42
+  ids: []                                           # values of diagnostics.id_column to explain one by one
+
 output:
   results_dir: "results/adult"                      # its own folder: the scoreboard never mixes COMPAS and Adult runs
   scoreboard: "results/adult/runs.csv"

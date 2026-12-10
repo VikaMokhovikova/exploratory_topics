@@ -12,6 +12,7 @@ from src.data import load_config, load_data
 from src.evaluate import (
     build_scorers, cross_validate_pipeline, cv_report, fairness_report, oof_classification_report,
 )
+from src.explain import explain_global, explain_rows
 from src.model import build_pipeline, features_used
 from src.preprocessing import (
     add_engineered_features, clean_dataset, drop_duplicate_rows, split_dev_test, split_features_target,
@@ -32,6 +33,7 @@ def parse_args():
     parser.add_argument("--anomaly", help="override anomaly.method (none | isolation_forest | lof)")
     parser.add_argument("--selection", choices=["on", "off"], help="override feature_selection.enabled")
     parser.add_argument("--clip", choices=["on", "off"], help="override preprocessing.clipping.enabled")
+    parser.add_argument("--explain", choices=["on", "off"], help="override explain.enabled (week 13)")
     return parser.parse_args()
 
 
@@ -53,6 +55,8 @@ def apply_overrides(config: dict, args) -> dict:
         config["preprocessing"].setdefault("clipping", {})["enabled"] = args.clip == "on"
     if args.selection:
         config.setdefault("feature_selection", {})["enabled"] = args.selection == "on"
+    if args.explain:
+        config.setdefault("explain", {})["enabled"] = args.explain == "on"
     return config
 
 
@@ -212,6 +216,21 @@ def main():
              .to_string(index=False, na_rep="", float_format=lambda v: f"{v:.3f}"))
     print(f"\nScoreboard (runs on the same data and metric; best first)\n{board}")
     report += f"\nScoreboard:\n{board}\n"
+
+    # Week 13: explain the final model (global rankings + chosen people), plots in results/explain_<run>/.
+    explain_config = config.get("explain") or {}
+    if explain_config.get("enabled", False):
+        print("\nExplaining the final model (permutation importance refits the pipeline once per fold) ...", flush=True)
+        explain_dir = os.path.join(output.get("results_dir", "results"), f"explain_{run}")
+        explanations = explain_global(pipeline, X_dev, y_dev, cv, config, explain_dir)
+        id_column = config["diagnostics"].get("id_column")
+        if id_column and explain_config.get("ids"):
+            ids = df_clean[id_column].loc[X_dev.index]
+            rows = X_dev[ids.isin(explain_config["ids"]).to_numpy()]
+            rows.index = ids[rows.index]
+            explanations += explain_rows(pipeline, X_dev, rows, config, explain_dir)
+        print(explanations)
+        report += explanations
 
     path = save_run(output.get("results_dir", "results"), run, config, report)
     print(f"\n{refit}\n{kept_line}\nModel saved: {model_path}   (python predict.py <new.csv> --config {config_path})"

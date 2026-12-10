@@ -1,0 +1,236 @@
+================================================================================
+run: '20261210_122945'
+config: config.yaml
+data: data/compas_two_year_recidivism.csv
+test_set:
+  size: 0.2
+  random_state: 42
+cv:
+  n_splits: 5
+  shuffle: true
+  random_state: 42
+  metrics:
+  - accuracy
+  - balanced_accuracy
+  - precision
+  - recall
+  - f1
+  - fbeta_2
+  - roc_auc
+  - average_precision
+  selection_metric: roc_auc
+  n_jobs: -1
+preprocessing:
+  encoder: target
+  scaler: robust
+  imputation:
+    numeric_strategy: median
+    categorical_strategy: most_frequent
+    n_neighbors: 5
+    max_iter: 10
+    n_estimators: 50
+  clipping:
+    enabled: false
+    lower: 0.01
+    upper: 0.99
+anomaly:
+  method: none
+  n_neighbors: 20
+  random_state: 42
+feature_selection:
+  enabled: false
+  min_votes: 2
+  random_state: 42
+  search_space:
+    select__min_votes:
+      type: int
+      low: 1
+      high: 3
+model:
+  type: xgboost
+  params:
+    n_estimators: 300
+    learning_rate: 0.05
+    max_depth: 4
+    random_state: 42
+    n_jobs: -1
+tuning:
+  enabled: true
+  n_trials: 30
+  n_splits: 5
+  random_state: 42
+================================================================================
+
+Hyperparameters from config.yaml: {'n_estimators': 300, 'learning_rate': 0.05, 'max_depth': 4, 'random_state': 42, 'n_jobs': -1}
+
+Cross-validation (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision
+    1  0.759       0.733 0.026     0.672              0.659      0.674   0.528 0.592    0.552    0.733              0.685
+    2  0.765       0.694 0.071     0.657              0.648      0.636   0.558 0.594    0.572    0.694              0.651
+    3  0.753       0.733 0.019     0.699              0.694      0.676   0.638 0.657    0.646    0.733              0.699
+    4  0.754       0.736 0.018     0.689              0.676      0.696   0.550 0.614    0.574    0.736              0.726
+    5  0.757       0.724 0.033     0.683              0.670      0.688   0.542 0.606    0.566    0.724              0.671
+
+                   mean   std
+accuracy          0.680 0.016
+balanced_accuracy 0.669 0.017
+precision         0.674 0.023
+recall            0.563 0.043
+f1                0.613 0.026
+fbeta_2           0.582 0.037
+roc_auc           0.724 0.017
+average_precision 0.687 0.028
+
+roc_auc: train-validation gap mean = +0.034
+
+No-model floor (dummy, same folds): roc_auc = 0.500
+
+Nested cross-validation (the tuning procedure, estimated honestly) (5 stratified folds, selection metric: roc_auc)
+
+ fold  train  validation    gap  accuracy  balanced_accuracy  precision  recall    f1  fbeta_2  roc_auc  average_precision  inner_best  model__n_estimators  model__learning_rate  model__max_depth  model__min_child_weight  model__subsample  model__colsample_bytree  model__reg_lambda  model__reg_alpha  model__gamma
+    1  0.735       0.733  0.002     0.677              0.666      0.675   0.549 0.605    0.570    0.733              0.684       0.728                  320                 0.065                 2                    3.850             0.534                    0.885              0.022             0.026         4.773
+    2  0.747       0.704  0.043     0.654              0.646      0.630   0.565 0.596    0.577    0.704              0.663       0.737                  180                 0.052                 7                    1.176             0.601                    0.743              0.075             2.619         1.887
+    3  0.736       0.732  0.004     0.692              0.685      0.676   0.610 0.641    0.622    0.732              0.692       0.727                   89                 0.244                 7                   18.080             0.920                    0.640              0.034             0.009         3.448
+    4  0.737       0.739 -0.002     0.696              0.683      0.708   0.554 0.621    0.579    0.739              0.735       0.722                  252                 0.041                 6                    1.575             0.555                    0.548              0.047             0.007         4.363
+    5  0.739       0.736  0.003     0.692              0.682      0.691   0.575 0.627    0.595    0.736              0.694       0.725                   86                 0.084                 6                   25.896             0.920                    0.583              0.050             0.002         2.505
+
+                   mean   std
+accuracy          0.682 0.017
+balanced_accuracy 0.672 0.016
+precision         0.676 0.029
+recall            0.571 0.024
+f1                0.618 0.018
+fbeta_2           0.589 0.021
+roc_auc           0.729 0.014
+average_precision 0.693 0.026
+
+roc_auc: train-validation gap mean = +0.010
+
+Tuning on the whole development set (30 Optuna trials, metric: roc_auc)
+Best hyperparameters: {'model__n_estimators': 157, 'model__learning_rate': 0.04069310585494156, 'model__max_depth': 3, 'model__min_child_weight': 1.0297770629693297, 'model__subsample': 0.5281425962593508, 'model__colsample_bytree': 0.826369291076267, 'model__reg_lambda': 0.0406988872642267, 'model__reg_alpha': 0.8334510338561969, 'model__gamma': 2.73617458719421}
+Best mean CV score:   0.730  (the maximum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean roc_auc  model__colsample_bytree  model__gamma  model__learning_rate  model__max_depth  model__min_child_weight  model__n_estimators  model__reg_alpha  model__reg_lambda  model__subsample   std
+    17         0.730                    0.826         2.736                 0.041                 3                    1.030                  157             0.833              0.041             0.528 0.014
+    27         0.729                    0.849         3.244                 0.040                 3                    1.211                  197             0.126              0.039             0.520 0.013
+    20         0.729                    0.830         3.067                 0.051                 3                    3.058                  259             0.855              0.144             0.501 0.014
+    16         0.729                    0.726         2.853                 0.036                 3                    1.738                  207             0.282              0.039             0.577 0.014
+    24         0.729                    0.780         3.418                 0.053                 4                    2.868                  380             0.367              0.526             0.543 0.014
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = 0.728
+  honest score on the outer folds (validation)     mean = 0.729
+  optimism = -0.001   -> report the honest one
+
+Out-of-fold predictions, development set (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         2454          716
+true 1         1117         1484
+
+              precision    recall  f1-score   support
+
+           0       0.69      0.77      0.73      3170
+           1       0.67      0.57      0.62      2601
+
+    accuracy                           0.68      5771
+   macro avg       0.68      0.67      0.67      5771
+weighted avg       0.68      0.68      0.68      5771
+
+Fairness by race (development set, out-of-fold, threshold 0.5)
+FPR = share of true 0s predicted 1  ·  TPR = share of true 1s predicted 1  ·  predicted 1 = share of the group predicted 1
+
+  Our model:
+    African-American     FPR = 0.30   TPR = 0.66   predicted 1 = 0.48   (n=2897, true 0s=1420)
+    Asian                FPR = 0.10   TPR = 0.29   predicted 1 = 0.14   (n=28, true 0s=21)
+    Caucasian            FPR = 0.16   TPR = 0.43   predicted 1 = 0.27   (n=1920, true 0s=1161)
+    Hispanic             FPR = 0.17   TPR = 0.45   predicted 1 = 0.28   (n=494, true 0s=311)
+    Native American      FPR = 0.17   TPR = 0.75   predicted 1 = 0.50   (n=14, true 0s=6)
+    Other                FPR = 0.18   TPR = 0.46   predicted 1 = 0.28   (n=291, true 0s=185)
+    unknown              FPR = 0.20   TPR = 0.64   predicted 1 = 0.41   (n=127, true 0s=66)
+
+  COMPAS's own score:
+    African-American     FPR = 0.45   TPR = 0.72   predicted 1 = 0.59   (n=2897, true 0s=1420)
+    Asian                FPR = 0.10   TPR = 0.71   predicted 1 = 0.25   (n=28, true 0s=21)
+    Caucasian            FPR = 0.23   TPR = 0.52   predicted 1 = 0.35   (n=1920, true 0s=1161)
+    Hispanic             FPR = 0.23   TPR = 0.44   predicted 1 = 0.31   (n=494, true 0s=311)
+    Native American      FPR = 0.17   TPR = 0.88   predicted 1 = 0.57   (n=14, true 0s=6)
+    Other                FPR = 0.14   TPR = 0.32   predicted 1 = 0.20   (n=291, true 0s=185)
+    unknown              FPR = 0.33   TPR = 0.69   predicted 1 = 0.50   (n=127, true 0s=66)
+
+Final model: xgboost refit on all 5771 development rows.
+Features kept (10): age, juv_fel_count, juv_misd_count, juv_other_count, priors_count, sex, age_cat, c_charge_degree, priors_count_was_missing, c_charge_degree_was_missing
+
+Scoreboard:
+            run                  model  tuned  select       imputer clipping          anomaly  roc_auc   std  untuned  floor
+20261210_122945                xgboost   True   False        median    False             none    0.729 0.014    0.724  0.500
+20261124_204616                xgboost   True   False        median                      none    0.729 0.014    0.724  0.500
+20261031_215813      gradient_boosting   True   False                                            0.728 0.015    0.727  0.500
+20261031_215902 hist_gradient_boosting   True   False                                            0.728 0.015    0.717  0.500
+20261031_215530  oblique_random_forest   True   False                                            0.727 0.015    0.686  0.500
+20261031_215702               adaboost   True   False                                            0.726 0.014    0.723  0.500
+20261031_215436          random_forest   True   False                                            0.726 0.013    0.684  0.500
+20261124_204522                xgboost  False   False           knn                      none    0.725 0.015    0.725  0.500
+20261124_204551                xgboost   True    True        median                      none    0.725 0.012    0.721  0.500
+20261124_204519                xgboost  False   False        median                      none    0.724 0.017    0.724  0.500
+20261124_204525                xgboost  False   False     iterative                      none    0.724 0.018    0.724  0.500
+20261124_204528                xgboost  False   False random_forest                      none    0.723 0.016    0.723  0.500
+20261124_210210                xgboost  False   False        median     True             none    0.721 0.019    0.721  0.500
+20261124_204548                xgboost  False   False        median                       lof    0.721 0.016    0.721  0.500
+20261124_204545                xgboost  False   False        median          isolation_forest    0.719 0.016    0.719  0.500
+20261124_210215    logistic_regression  False   False        median     True             none    0.719 0.014    0.719  0.500
+20261124_210213    logistic_regression  False   False        median    False             none    0.719 0.014    0.719  0.500
+20261031_215404    logistic_regression   True   False                                            0.718 0.014    0.719  0.500
+20261031_215426          decision_tree   True   False                                            0.718 0.015    0.606  0.500
+20261031_215415            naive_bayes   True   False                                            0.715 0.011    0.685  0.500
+20261031_215401                  dummy  False   False                                            0.500 0.000    0.500  0.500
+
+Global explanations of the final model
+Permutation importance: drop in roc_auc on the validation rows of each fold (original columns).
+mean |SHAP|: average change in the probability, on 1000 development rows (features the model receives; empty = not kept or not a column).
+                             importance    std  mean_abs_shap
+priors_count                     0.1468 0.0116         0.1359
+age                              0.0531 0.0076         0.0732
+age_cat                          0.0080 0.0036         0.0291
+sex                              0.0030 0.0013         0.0128
+juv_other_count                  0.0014 0.0012         0.0100
+c_charge_degree                  0.0011 0.0013         0.0087
+juv_fel_count                    0.0003 0.0002         0.0028
+priors_count_was_missing         0.0002 0.0004         0.0032
+juv_misd_count                   0.0001 0.0001         0.0009
+c_charge_degree_was_missing     -0.0001 0.0002         0.0013
+Plots: results/explain_20261210_122945 (rankings.png: both rankings side by side)
+
+Local explanations (probability of the positive class)
+
+Row 2656: probability 0.204
+  SHAP (base 0.470 + contributions = probability):
+    age                            -0.131
+    priors_count                   -0.102
+    age_cat                        -0.034
+    c_charge_degree                +0.006
+    juv_other_count                -0.006
+  LIME (local linear model, fidelity R2 0.26):
+    0.00 < priors_count <= 2.00    -0.157
+    age > 42.00                    -0.143
+    juv_other_count <= 0.00        -0.063
+    age_cat=Greater than 45        -0.036
+    sex=Male                       +0.036
+
+Row 9783: probability 0.801
+  SHAP (base 0.470 + contributions = probability):
+    priors_count                   +0.195
+    age_cat                        +0.064
+    age                            +0.064
+    sex                            +0.009
+    c_charge_degree                +0.006
+  LIME (local linear model, fidelity R2 0.74):
+    priors_count > 4.00            +0.357
+    age <= 25.00                   +0.155
+    age_cat=Less than 25           +0.056
+    juv_other_count <= 0.00        -0.039
+    sex=Male                       +0.038
+
+Plots: results/explain_20261210_122945 (person_<id>.png: SHAP and LIME side by side)
